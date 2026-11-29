@@ -1,0 +1,14 @@
+# 运行时数据（绝不入库）
+data/
+uploads/
+cache/
+*.exe
+*.zip
+_demo_prep.py
+
+# Python / 打包中间产物
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
