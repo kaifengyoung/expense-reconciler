@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>费用核对 · 票据对账</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6.5A2.5 2.5 0 0 1 4 17.5z"/>
+        <path d="M8 9h8M8 13h5"/><path d="M15.5 16.5l1.6 1.6 3-3"/>
+      </svg>
+    </div>
+    <div>
+      <h1>费用核对 · 票据对账</h1>
+      <div class="sub"><span class="dot"></span><span id="baseName">正在载入…</span><span id="scanTime"></span><span id="appVer" class="ver"></span></div>
+    </div>
+  </div>
+  <div class="actions">
+    <button class="btn" id="btnReveal" title="打开当前清单的同名文件夹（含导出、附件、票据库）">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      清单文件夹
+    </button>
+    <button class="btn" id="btnClearAllLib" title="清空所有清单票据库里的票据副本（uploads 里的原件不动）">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V5h6v2M7 7l1 12h8l1-12"/></svg>
+      清空所有清单票据库
+    </button>
+    <div class="dropwrap">
+      <button class="btn" id="btnReport">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
+        导出报告
+        <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="dropmenu" id="reportMenu">
+        <button data-fmt="pdf"><b>PDF 报告</b><span>带按类别汇总，适合打印、发人</span></button>
+        <button data-fmt="xlsx"><b>Excel 表格</b><span>4 个工作表，金额可直接计算</span></button>
+        <button data-fmt="csv"><b>CSV 明细</b><span>按类别汇总 + 逐日逐科目明细</span></button>
+        <button data-fmt="print"><b>网页打印</b><span>在浏览器里预览后再打印</span></button>
+      </div>
+    </div>
+    <button class="btn primary" id="btnRescan" title="扫描当前清单文件夹里的 票据库\（已关联 / 未关联），不读源票据文件夹">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6"/></svg>
+      重新扫描
+    </button>
+    <button class="btn quiet" id="btnQuit" title="关闭后台运行的核对工具（数据已实时保存，可随时再启动）">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v9"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/></svg>
+      退出工具
+    </button>
+  </div>
+</header>
+
+<div class="shell">
+  <div class="verdict" id="verdict"></div>
+  <section class="kpis" id="kpis"></section>
+
+  <div class="listbar">
+    <span class="lb">当前清单</span>
+    <select id="listSelect" class="list-select"></select>
+    <button class="btn" id="btnRenameList">✎ 重命名</button>
+    <button class="btn" id="btnNewList">＋ 新建清单</button>
+    <button class="btn danger" id="btnDelList">删除当前清单</button>
+    <span class="hint">切换清单不影响票据库；每份清单单独保存</span>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="recon">对账明细</button>
+    <button class="tab" data-tab="library">票据库 <span class="cnt" id="cntLib">0</span></button>
+    <button class="tab" data-tab="issues">差异清单 <span class="cnt" id="cntIssues">0</span></button>
+    <button class="tab" data-tab="entry">录入核对</button>
+  </nav>
+
+  <section id="tab-recon" class="panel">
+    <div class="panel-head">
+      <h2>逐日对账</h2>
+      <span class="hint">点击金额格子查看票据；点击日期可编辑金额或删除这一天</span>
+      <div class="right">
+        <button class="btn" id="btnAddDay">＋ 添加日期</button>
+        <button class="btn" id="btnEditCats">✎ 编辑科目</button>
+        <button class="btn danger" id="btnClearList" title="只清空清单金额和关联，票据仍留在票据库">🧹 清空清单</button>
+        <span class="status-pill ok" id="legendOk">✓ 金额一致</span>
+        <span class="status-pill diff">差额</span>
+        <span class="status-pill missing">无票据</span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="recon" id="reconTable">
+        <thead>
+          <tr id="reconHead"></tr>
+        </thead>
+        <tbody id="reconBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="tab-library" class="panel" style="display:none">
+    <div class="lib-toolbar">
+      <button class="chip on" data-filter="all">全部</button>
+      <button class="chip" data-filter="linked">已关联</button>
+      <button class="chip" data-filter="unlinked">未入账</button>
+      <input class="search" id="libSearch" placeholder="搜索商家 / 文件名 / 金额">
+      <button class="chip danger" id="btnDelPicked" style="display:none" title="删除勾选的票据">删除选中 (0)</button>
+      <button class="chip danger" id="btnClearBills" title="清空当前清单票据库里的票据，uploads 原件不动">清空票据库</button>
+    </div>
+    <div class="lib-body" id="libBody"></div>
+  </section>
+
+  <section id="tab-issues" class="panel" style="display:none">
+    <div class="issue-panel" id="issueBody"></div>
+  </section>
+
+  <section id="tab-entry" class="panel" style="display:none">
+    <div class="entry-wrap">
+      <div class="entry-card">
+        <div class="ec-head">
+          <div><h2>上传票据 · 按金额核对</h2><div class="hint">发票、行程单、支付截图，可批量拖入；识别后自动带出日期和金额</div></div>
+        </div>
+        <div class="drop" id="dropBill">
+          <b>拖入票据文件</b>
+          <span>或点击选择，支持 PDF / PNG / JPG / ZIP，可一次多张</span>
+        </div>
+        <input type="file" id="fileBill" multiple accept=".pdf,.png,.jpg,.jpeg,.bmp,.webp,.zip" hidden>
+
+        <div class="check-line">
+          <input class="amount-input" id="checkAmount" inputmode="decimal" placeholder="输入金额，核对清单和票据里有没有">
+          <button class="btn" id="btnCheck">核对金额</button>
+        </div>
+        <div id="checkResult" class="check-result"></div>
+
+        <div id="billList" class="bill-list"></div>
+
+        <div class="entry-foot">
+          <label class="auto-expense" title="默认不勾：只把票据入库，不改动清单；勾上才会在清单该科目为空时自动补一笔费用"><input type="checkbox" id="autoExpense"> 清单该科目为空时，自动记为一笔费用（默认不勾）</label>
+          <span class="spacer"></span>
+          <span id="billSum" class="sum">票据合计 ¥0.00</span>
+          <button class="btn primary" id="btnConfirm" disabled>确认入库</button>
+        </div>
+      </div>
+
+      <div class="entry-card">
+        <div class="ec-head">
+          <div><h2>导入 Excel 费用清单</h2><div class="hint">支持 .xlsx / .xls / .csv，自动识别「日期 × 科目」或「日期 / 科目 / 金额」两种表格</div></div>
+        </div>
+        <div class="drop" id="dropXls">
+          <b>拖入费用表格</b>
+          <span>或点击选择文件，支持 xlsx / xls / csv / zip</span>
+        </div>
+        <input type="file" id="fileXls" accept=".xlsx,.xls,.csv,.zip" hidden>
+
+        <div id="xlsPreview" class="xls-preview">
+          <div class="empty-hint">还没有导入表格。导入后会先预览识别结果，再确认写入。</div>
+        </div>
+
+        <div class="entry-foot">
+          <select id="xlsMode">
+            <option value="replace">替换现有清单</option>
+            <option value="append">追加合并到现有清单</option>
+          </select>
+          <span class="spacer"></span>
+          <button class="btn primary" id="btnApplyXls" disabled>确认导入</button>
+        </div>
+        <div class="tip">导入前会自动备份当前清单为 data/list.backup.json。</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot-note">
+    <span class="i">● 源文件只读，不修改、不移动任何原始发票</span>
+    <span class="i">● 上传的票据复制到工具自己的 uploads 目录，可随时删除</span>
+    <span class="i">● 自动匹配：同日同额优先，其次 2–4 张组合等额</span>
+    <span class="i">● 带 * 的数字＝用其他科目票据凑成，总额对得上但建议复核</span>
+    <span class="i">● 一张跨天发票可拆到多天，分摊合计须与票面一致</span>
+    <span class="i">● 数据仅保存在本机</span>
+  </div>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <button class="xbtn" id="drawerClose">✕</button>
+    <div class="eyebrow" id="drawerEyebrow"></div>
+    <h3 id="drawerTitle"></h3>
+    <div class="big" id="drawerAmount"></div>
+    <div class="pills" id="drawerPills"></div>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<div class="modal" id="noticeModal">
+  <div class="modal-card notice-card">
+    <div class="mh">
+      <div><div class="t" id="noticeTitle">提示</div></div>
+      <button class="btn x" id="noticeClose">关闭</button>
+    </div>
+    <div class="modal-body notice-body" id="noticeBody"></div>
+    <div class="mfoot" style="justify-content:flex-end">
+      <button class="btn primary" id="noticeOk">知道了</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-card">
+    <div class="mh">
+      <div>
+        <div class="t" id="modalTitle">票据预览</div>
+        <div class="m" id="modalMeta"></div>
+      </div>
+      <button class="btn x" id="modalClose">关闭</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="mfoot">
+      <span class="path" id="modalPath"></span>
+      <button class="btn" id="modalReassign" style="display:none">分摊改挂</button>
+      <button class="btn" id="modalAlloc">关联到多天</button>
+      <button class="btn" id="modalReveal">定位文件</button>
+      <button class="btn" id="modalGoto" style="display:none">定位到对账明细</button>
+      <button class="btn primary" id="modalOpen">用系统程序打开</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="reassignModal">
+  <div class="modal-card reassign-card">
+    <div class="mh">
+      <div>
+        <div class="t" id="reassignTitle">分摊改挂到别的票</div>
+        <div class="m" id="reassignMeta">只改挂到金额一致的票，分摊金额保持不变</div>
+      </div>
+      <button class="btn x" id="reassignClose">关闭</button>
+    </div>
+    <div class="modal-body reassign-body">
+      <input type="search" id="reassignSearch" class="reassign-search" placeholder="搜索金额 / 日期 / 医院或文件名">
+      <div class="reassign-list" id="reassignList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="catModal">
+  <div class="modal-card cat-card">
+    <div class="mh">
+      <div>
+        <div class="t">编辑科目</div>
+        <div class="m">改名、删除或调整顺序，都直接改在表格的表头上；已有金额会跟着一起搬</div>
+      </div>
+      <button class="btn x" id="catClose">关闭</button>
+    </div>
+    <div class="modal-body cat-body">
+      <div class="cat-list" id="catList"></div>
+      <div class="day-tip">删除一个还有金额的科目时，会先提示你那一列里有多少钱，确认后才删。</div>
+    </div>
+    <div class="mfoot">
+      <button class="btn" id="catAddBtn">＋ 新增项目</button>
+      <span style="flex:1"></span>
+      <button class="btn primary" id="catDone">完成</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="dayModal">
+  <div class="modal-card day-card">
+    <div class="mh">
+      <div>
+        <div class="t" id="dayTitle">添加日期</div>
+        <div class="m" id="dayMeta">填好后保存，立即重新核对；金额留空按 0 处理</div>
+      </div>
+      <button class="btn x" id="dayClose">关闭</button>
+    </div>
+    <div class="modal-body day-body">
+      <div class="day-row"><label>日期</label><input type="date" id="dayDate"></div>
+      <div class="day-cats" id="dayCats"></div>
+      <div class="day-row" style="align-items:center">
+        <label>项目</label>
+        <button class="btn" id="dayAddCat" type="button">＋ 新增项目</button>
+        <span class="hint" style="margin-left:8px">新增后所有日期都会出现这一列</span>
+      </div>
+      <div class="day-row"><label>备注</label><input type="text" id="dayNote" maxlength="80" placeholder=""></div>
+      <div class="day-tip">删除只删清单记录，票据仍保留在票据库，会变成「未入账」。</div>
+    </div>
+    <div class="mfoot">
+      <button class="btn danger" id="dayDelete">删除这一天</button>
+      <span style="flex:1"></span>
+      <button class="btn" id="dayCancel">取消</button>
+      <button class="btn primary" id="daySave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="listModal">
+  <div class="modal-card list-card">
+    <div class="mh">
+      <div>
+        <div class="t">新建清单</div>
+        <div class="m">新清单单独保存，原清单会保留，可随时切换</div>
+      </div>
+      <button class="btn x" id="listClose">关闭</button>
+    </div>
+    <div class="modal-body list-body">
+      <div class="day-row"><label>名称</label><input type="text" id="listName" maxlength="40" placeholder="如 2026年1月、三亚出差"></div>
+      <div class="list-modes">
+        <label><input type="radio" name="listMode" value="blank" checked> <span>空白清单</span><i>从零开始，之后手动加日期或导入 Excel</i></label>
+        <label><input type="radio" name="listMode" value="copy"> <span>复制当前日期结构</span><i>沿用当前清单的所有日期，金额清空</i></label>
+      </div>
+      <div class="alloc-tip">票据库和源文件夹是所有清单共用的；新建后可在顶部下拉框切换回原清单。</div>
+    </div>
+    <div class="mfoot">
+      <span style="flex:1"></span>
+      <button class="btn" id="listCancel">取消</button>
+      <button class="btn primary" id="listCreate">创建清单</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="allocModal">
+  <div class="modal-card alloc-card">
+    <div class="mh">
+      <div>
+        <div class="t" id="allocTitle">票据 · 多日期分摊</div>
+        <div class="m" id="allocMeta"></div>
+      </div>
+      <button class="btn x" id="allocClose">关闭</button>
+    </div>
+    <div class="modal-body alloc-body">
+      <div class="alloc-sum" id="allocSummary"></div>
+      <div class="alloc-head"><span>日期</span><span>科目</span><span>分摊金额</span><span></span></div>
+      <div id="allocRows"></div>
+      <button class="btn" id="allocAdd">＋ 再加一天</button>
+      <div class="alloc-tip">一张发票可以拆到多天：每行填当天该科目的金额，合计必须与票面金额完全一致。保存后每格的票据金额按分摊值计算。</div>
+    </div>
+    <div class="mfoot">
+      <button class="btn danger" id="allocClear">取消全部分摊</button>
+      <span style="flex:1"></span>
+      <span class="alloc-diff" id="allocDiff"></span>
+      <button class="btn" id="allocCancel">取消</button>
+      <button class="btn primary" id="allocSave">保存分摊</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="statModal">
+  <div class="modal-card stat-card">
+    <div class="mh">
+      <div>
+        <div class="t" id="statTitle">明细</div>
+        <div class="m" id="statMeta"></div>
+      </div>
+      <button class="btn x" id="statClose">关闭</button>
+    </div>
+    <div class="modal-body stat-body" id="statBody"></div>
+  </div>
+</div>
+
+<div class="loading" id="loading">
+  <div>
+    <div class="spinner"></div>
+    <div class="txt" id="loadingTxt">正在扫描票据…</div>
+    <div class="sub">首次识别截图需要一两分钟，之后会使用缓存</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="bye" id="bye">
+  <div class="card">
+    <h2>核对工具已退出</h2>
+    <p>数据都已保存。可以直接关掉这个页面；下次双击「费用核对工具」的 exe 再打开。</p>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
